@@ -25,27 +25,22 @@ int main(int argc, char **argv) {
     if (!std::getenv("VK_LAYER_PATH") && !std::getenv("VK_ADD_LAYER_PATH"))
         setenv("VK_ADD_LAYER_PATH", LAB_SDK_ROOT "/share/vulkan/explicit_layer.d", 0);
 #endif
-    int limit = 0, preset = 0;
-    bool resizeTest = false, animate = false;
+    int limit = 0;
+    bool resizeTest = false;
     std::string capture;
     try {
         for (int i = 1; i < argc; ++i) {
             std::string a = argv[i];
             if (a == "--frames" && i + 1 < argc)
                 limit = std::stoi(argv[++i]);
-            else if (a == "--preset" && i + 1 < argc)
-                preset = std::stoi(argv[++i]);
             else if (a == "--capture" && i + 1 < argc)
                 capture = argv[++i];
-            else if (a == "--animate")
-                animate = true;
             else if (a == "--resize-test")
                 resizeTest = true;
             else
-                throw std::runtime_error("Usage: cg-lab1 [--frames N] [--preset 0|1|2] [--capture "
-                                         "file.ppm] [--resize-test] [--animate]");
+                throw std::runtime_error("Usage: cg-lab1 [--frames N] [--capture file.ppm] [--resize-test]");
         }
-        if (limit < 0 || preset < 0 || preset > 2)
+        if (limit < 0)
             throw std::runtime_error("Invalid command-line value");
         if (!capture.empty() && limit == 0)
             limit = 30;
@@ -82,9 +77,6 @@ int main(int argc, char **argv) {
         app = application::initialize();
         if (!app)
             throw std::runtime_error("Application initialization failed");
-        application::preset(preset);
-        if (animate)
-            application::playAnimation();
         int frame = 0;
         while (!stop_requested && !glfwWindowShouldClose(window) && (!limit || frame < limit)) {
             glfwPollEvents();
@@ -98,7 +90,7 @@ int main(int argc, char **argv) {
             ImGui_ImplVulkan_NewFrame();
             ImGui_ImplGlfw_NewFrame();
             ImGui::NewFrame();
-            application::update(glfwGetTime());
+            application::update();
             ImGui::Render();
             application::render(fd);
             if (!capture.empty() && frame == limit - 1)

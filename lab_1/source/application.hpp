@@ -3,8 +3,6 @@
 namespace application {
 bool initialize();
 void shutdown();
-void update(double time);
+void update();
 void render(const graphics::internal::FrameData &fd);
-void preset(int index);
-void playAnimation();
 } // namespace application

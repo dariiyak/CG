@@ -25,17 +25,10 @@ VkPipelineLayout pipelineLayout{};
 VkPipeline solidPipeline{}, edgePipeline{};
 struct alignas(16) Uniform {
     Mat4 model, view, projection;
-    std::array<float, 4> tint;
 };
-static_assert(sizeof(Uniform) == 208);
-Vec3 position{}, angles{12, -18, 0}, stretch{1, 1, 1};
-std::array<float, 3> tint{1, 1, 1};
-Animation animation;
-bool animationEnabled = false, drawEdges = true, procedural = true;
-int projection = 0;
-float cameraYaw = 30, cameraPitch = 20, cameraDistance = 8.5f, fov = 45, orthoHeight = 3.3f;
-float panelWidth = 340;
-double lastTime = -1;
+static_assert(sizeof(Uniform) == 192);
+float cameraYaw = -35, cameraPitch = 25, cameraDistance = 8.5f;
+float panelWidth = 280;
 void check(VkResult r, const char *where) {
     if (r != VK_SUCCESS)
         throw std::runtime_error(std::string(where) + ": " + std::to_string(r));
@@ -92,13 +85,12 @@ VkPipeline makePipeline(VkShaderModule vert, VkShaderModule frag, bool edgesOnly
          .pName = "main"}};
     VkVertexInputBindingDescription binding{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
     const VkVertexInputAttributeDescription attributes[] = {
-        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
-        {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, color)}};
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)}};
     VkPipelineVertexInputStateCreateInfo vi{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
         .vertexBindingDescriptionCount = 1,
         .pVertexBindingDescriptions = &binding,
-        .vertexAttributeDescriptionCount = 2,
+        .vertexAttributeDescriptionCount = 1,
         .pVertexAttributeDescriptions = attributes};
     VkPipelineInputAssemblyStateCreateInfo ia{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -155,22 +147,6 @@ VkPipeline makePipeline(VkShaderModule vert, VkShaderModule frag, bool edgesOnly
                                     nullptr, &p),
           "pipeline");
     return p;
-}
-void reset() {
-    position = {};
-    angles = {12, -18, 0};
-    stretch = {1, 1, 1};
-    tint = {1, 1, 1};
-    animation = {};
-    animationEnabled = false;
-    projection = 0;
-    cameraYaw = 30;
-    cameraPitch = 20;
-    cameraDistance = 8.5f;
-    fov = 45;
-    orthoHeight = 3.3f;
-    procedural = true;
-    drawEdges = true;
 }
 } // namespace
 bool initialize() {
@@ -266,146 +242,43 @@ void shutdown() {
         if (b->handle)
             vmaDestroyBuffer(c.allocator, b->handle, b->allocation);
 }
-void playAnimation() {
-    animationEnabled = true;
-    animation.playing = true;
-}
-void preset(int i) {
-    reset();
-    if (i == 1) {
-        projection = 1;
-        position = {.25f, .15f, 0};
-        angles = {20, 40, 15};
-        stretch = {1.2f, .7f, 1.15f};
-        tint = {.55f, .9f, 1};
-    }
-    if (i == 2) {
-        animationEnabled = true;
-        animation.phase = 1.2;
-        animation.radius = 1.6f;
-        animation.height = .9f;
-        animation.speed = .8f;
-        angles = {5, 15, 0};
-        tint = {1, .65f, .8f};
-        cameraDistance = 11;
-    }
-}
-void update(double time) {
-    double dt = lastTime < 0 ? 0 : time - lastTime;
-    lastTime = time;
+void update() {
     auto &io = ImGui::GetIO();
-    panelWidth = std::min(340.f, io.DisplaySize.x * .45f);
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Space)) {
-        animationEnabled = true;
-        animation.playing = !animation.playing;
-    }
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_R))
-        reset();
+    panelWidth = std::min(280.f, io.DisplaySize.x * .4f);
     ImGui::SetNextWindowPos({0, 0});
     ImGui::SetNextWindowSize({panelWidth, io.DisplaySize.y});
-    ImGui::Begin("Controls", nullptr,
+    ImGui::Begin("Lab 1", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextColored({.3f, .86f, .82f, 1}, "COMPUTER GRAPHICS / LAB 01");
-    ImGui::SetWindowFontScale(1.4f);
+    ImGui::TextUnformatted("COMPUTER GRAPHICS / LAB 01");
+    ImGui::Separator();
     ImGui::TextUnformatted("Parallelepiped");
-    ImGui::SetWindowFontScale(1);
-    ImGui::TextDisabled("Variant 03  |  D. D. Yakovleva");
-    ImGui::TextDisabled("M8O-315BV-24  /  tasks 1-5");
+    ImGui::TextDisabled("Variant 03 | D. D. Yakovleva");
+    ImGui::TextDisabled("M8O-315BV-24");
     ImGui::Spacing();
-    ImGui::PushItemWidth(-1);
-    if (ImGui::CollapsingHeader("01  Projection & camera", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::RadioButton("Perspective", &projection, 0);
-        ImGui::SameLine();
-        ImGui::RadioButton("Orthographic", &projection, 1);
-        if (projection == 0) {
-            ImGui::TextUnformatted("Field of view");
-            ImGui::SliderFloat("##fov", &fov, 20, 80, "%.0f deg");
-        } else {
-            ImGui::TextUnformatted("View half-height");
-            ImGui::SliderFloat("##ortho", &orthoHeight, 1.5f, 8, "%.2f");
-        }
-        if (ImGui::TreeNode("Camera")) {
-            ImGui::SliderFloat("Yaw", &cameraYaw, -180, 180);
-            ImGui::SliderFloat("Pitch", &cameraPitch, -80, 80);
-            ImGui::SliderFloat("Distance", &cameraDistance, 4, 20);
-            ImGui::TreePop();
-        }
+    ImGui::TextUnformatted("8 vertices");
+    ImGui::TextUnformatted("12 triangles");
+    ImGui::TextUnformatted("12 edges");
+    ImGui::Spacing();
+    ImGui::TextWrapped("Perspective projection. Fixed geometry and color.");
+    ImGui::Spacing();
+    ImGui::TextWrapped("Drag scene: orbit camera. Wheel: zoom.");
+    if (ImGui::Button("Reset camera")) {
+        cameraYaw = -35;
+        cameraPitch = 25;
+        cameraDistance = 8.5f;
     }
-    if (ImGui::CollapsingHeader("02  Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::TextUnformatted("Position  X / Y / Z");
-        ImGui::DragFloat3("##position", &position.x, .02f, -5, 5, "%.2f",
-                          ImGuiSliderFlags_AlwaysClamp);
-        ImGui::TextUnformatted("Rotation  X / Y / Z (degrees)");
-        ImGui::DragFloat3("##rotation", &angles.x, .5f, -180, 180, "%.1f",
-                          ImGuiSliderFlags_AlwaysClamp);
-        ImGui::TextUnformatted("Scale  X / Y / Z");
-        ImGui::DragFloat3("##scale", &stretch.x, .01f, .1f, 3, "%.2f",
-                          ImGuiSliderFlags_AlwaysClamp);
-    }
-    if (ImGui::CollapsingHeader("03  Trajectory & animation", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::Checkbox("Enable trajectory", &animationEnabled);
-        if (ImGui::Button(animation.playing ? "Pause" : "Play", {90, 0})) {
-            animationEnabled = true;
-            animation.playing = !animation.playing;
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Rewind"))
-            animation.phase = 0;
-        ImGui::SameLine();
-        ImGui::TextDisabled("t = %.2f", animation.phase);
-        ImGui::TextUnformatted("Speed");
-        ImGui::SliderFloat("##speed", &animation.speed, 0, 3, "%.2fx");
-        if (ImGui::TreeNode("Trajectory parameters")) {
-            ImGui::SliderFloat("Radius", &animation.radius, 0, 3, "%.2f");
-            ImGui::SliderFloat("Height", &animation.height, 0, 2, "%.2f");
-            ImGui::SliderFloat("Frequency", &animation.frequency, 1, 5, "%.2f");
-            ImGui::TextWrapped("x = a cos(t), y = b sin(k t), z = 0.6 a sin(t)");
-            ImGui::TreePop();
-        }
-    }
-    if (ImGui::CollapsingHeader("04-05  Color", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::ColorEdit3("##tint", tint.data(), ImGuiColorEditFlags_NoInputs);
-        ImGui::SameLine();
-        ImGui::TextUnformatted("Color multiplier");
-        ImGui::Checkbox("Procedural vertex colors", &procedural);
-        ImGui::Checkbox("Show edges", &drawEdges);
-    }
-    if (ImGui::Button("Reset all", {-1, 0}))
-        reset();
-    ImGui::TextDisabled("Drag scene: orbit | Wheel: zoom");
-    ImGui::TextDisabled("Space: play/pause | R: reset");
-    ImGui::PopItemWidth();
     ImGui::End();
-    if (animationEnabled)
-        animation.advance(dt);
     if (io.MousePos.x > panelWidth && !io.WantCaptureMouse) {
         if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             cameraYaw -= io.MouseDelta.x * .35f;
             cameraPitch = std::clamp(cameraPitch + io.MouseDelta.y * .35f, -80.f, 80.f);
         }
-        if (projection == 0)
-            cameraDistance = std::clamp(cameraDistance - io.MouseWheel * .5f, 4.f, 20.f);
-        else
-            orthoHeight = std::clamp(orthoHeight - io.MouseWheel * .2f, 1.5f, 8.f);
+        cameraDistance = std::clamp(cameraDistance - io.MouseWheel * .5f, 4.f, 20.f);
     }
-    auto *overlay = ImGui::GetBackgroundDrawList();
-    overlay->AddText({panelWidth + 30, 25}, IM_COL32(150, 178, 205, 255),
-                     projection == 0 ? "PERSPECTIVE / 3D VIEW" : "ORTHOGRAPHIC / 3D VIEW");
-    overlay->AddText({panelWidth + 30, 48}, IM_COL32(90, 119, 147, 255),
-                     "8 vertices   /   12 triangles   /   12 edges");
-    overlay->AddText({panelWidth + 30, io.DisplaySize.y - 35}, IM_COL32(110, 145, 172, 255),
-                     animationEnabled
-                         ? (animation.playing ? "TRAJECTORY  /  PLAYING" : "TRAJECTORY  /  PAUSED")
-                         : "MANUAL TRANSFORM");
 }
 void render(const graphics::internal::FrameData &fd) {
     auto &c = graphics::internal::context;
-    Vec3 p = position, r = angles;
-    if (animationEnabled) {
-        p = p + animation.offset();
-        r = r + animation.angles();
-    }
     float yaw = radians(cameraYaw), pitch = radians(cameraPitch);
     Vec3 eye = {cameraDistance * std::cos(pitch) * std::sin(yaw), cameraDistance * std::sin(pitch),
                 cameraDistance * std::cos(pitch) * std::cos(yaw)};
@@ -413,11 +286,8 @@ void render(const graphics::internal::FrameData &fd) {
     float left = panelWidth * io.DisplayFramebufferScale.x;
     float width = std::max(1.f, float(c.swapchain_extent.width) - left),
           height = float(c.swapchain_extent.height);
-    Uniform u{model(p, r, stretch),
-              lookAt(eye, {0, 0, 0}),
-              projection == 0 ? perspective(radians(fov), width / height, .1f, 100)
-                              : ortho(orthoHeight, width / height, .1f, 100),
-              {tint[0], tint[1], tint[2], procedural ? 1.f : 0.f}};
+    Uniform u{Mat4::identity(), lookAt(eye, {0, 0, 0}),
+              perspective(radians(45.f), width / height, .1f, 100.f)};
     // main calls prepare() before update/render: the previous GPU use has completed.
     std::memcpy(uniformBuffer.mapped, &u, sizeof(u));
     vmaFlushAllocation(c.allocator, uniformBuffer.allocation, 0, sizeof(u));
@@ -449,7 +319,7 @@ void render(const graphics::internal::FrameData &fd) {
     vkCmdBindPipeline(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, solidPipeline);
     vkCmdBindIndexBuffer(fd.command_buffer, indexBuffer.handle, 0, VK_INDEX_TYPE_UINT16);
     vkCmdDrawIndexed(fd.command_buffer, uint32_t(triangles.size()), 1, 0, 0, 0);
-    if (drawEdges) {
+    {
         mode = 1;
         vkCmdPushConstants(fd.command_buffer, pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(mode), &mode);
